@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "ComorbidityAge: code for 'Age reshapes the structure of comorbidity networks in primary care'"
+authors:
+  - family-names: "Sánchez-Valle"
+    given-names: "Jon"
+    orcid: "https://orcid.org/0000-0001-7959-6326"
+    affiliation: "Barcelona Supercomputing Center"
+version: 1.0.0
+date-released: 2026-12-16
+repository-code: "https://github.com/jonsv89/ComorbidityAge"
+license: GPL-3.0-only
