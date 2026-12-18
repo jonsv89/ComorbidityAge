@@ -17,13 +17,14 @@ D1   <- fread(get("--data1", "Supplementary_Data_1_category_position_robustness.
 CONF <- fread(get("--conf", "age_range_comorbidities/v2_persist_vs_confounders_by_category.csv"))
 WIN  <- fread(get("--windows", "sex_similarity_by_window.csv"))
 X_REF <- -0.047; Y_REF <- 25.2   # reference of the pooled network (Supplementary Text S4)
-# Perinatal (8 pairs in the non-stratified network) is left out of the category-level summaries,
-# as in the non-stratified analysis (18 categories). Use --keep-perinatal to include it.
-if (!"--keep-perinatal" %in% args) {
+# All categories of the files are used by default, as in Supplementary Table S13 and Supplementary Text S4.
+# The non-stratified analysis leaves Perinatal out (8 pairs); --drop-perinatal does the same here.
+# Correlations are always printed with and without Perinatal.
+CONF_ALL <- copy(CONF)
+if ("--drop-perinatal" %in% args) {
   D1   <- D1[`ICD-10 category` != "Perinatal"]
-  CONF_ALL <- copy(CONF)
   CONF <- CONF[catA != "Perinatal"]
-} else CONF_ALL <- copy(CONF)
+}
 
 # a ---------------------------------------------------------------------------------------------
 setnames(D1, c("Age stratum", "Median slope", "% persistent"), c("age_band", "slope", "pct"))
@@ -52,8 +53,9 @@ cb[, lx := log10(value)]
 rr <- cb[, .(r = cor(lx, pct_persist)), by = measure]
 cat("Correlation of persistence with log10 of each quantity:\n"); print(rr)
 chk <- melt(CONF_ALL, id.vars = c("catA", "pct_persist"), measure.vars = c("median_exposed_n", "median_incidence_proxy"))
-cat("Same correlations with all categories in the file (n =", nrow(CONF_ALL), "):\n")
-print(chk[, .(r = cor(log10(value), pct_persist)), by = variable])
+cat("Correlations with Perinatal (n =", nrow(CONF_ALL), ") and without it:\n")
+print(rbind(chk[, .(set = "all categories", r = cor(log10(value), pct_persist)), by = variable],
+            chk[catA != "Perinatal", .(set = "without Perinatal", r = cor(log10(value), pct_persist)), by = variable]))
 rr[, lab := sprintf("r = %.2f", r)]
 pb <- ggplot(cb, aes(lx, pct_persist)) +
   geom_smooth(method = "lm", se = FALSE, colour = "grey50", linewidth = 0.5) +
