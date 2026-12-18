@@ -17,12 +17,15 @@
 # hit at 10 and reciprocal rank. Confidence intervals come from a bootstrap over individuals.
 #
 # Usage: Rscript 11_prediction/02_next_diagnosis_evaluation.R --out prediction_next_dx
+# Sensitivity to the shrinkage constant (same split and same sampled points, different output files):
+#        Rscript 11_prediction/02_next_diagnosis_evaluation.R --out prediction_next_dx --shrink 5 --tag _shrink5
 
 suppressPackageStartupMessages({library(data.table); library(ggplot2)})
 args <- commandArgs(trailingOnly = TRUE)
 get <- function(flag, default) { i <- match(flag, args); if (is.na(i)) default else args[i + 1] }
 OUT    <- get("--out", "prediction_next_dx")
 SHRINK <- as.numeric(get("--shrink", "20"))
+TAG    <- get("--tag", "")          # suffix of the output files, to compare several values of --shrink
 MAXPTS <- as.integer(get("--max_points", "20000"))
 NBOOT  <- as.integer(get("--n_boot", "200"))
 SEED   <- as.integer(get("--seed", "123"))
@@ -146,6 +149,9 @@ print(pt[, .(points = .N, mean_M1 = mean(auc_M1, na.rm = TRUE), min_M1 = min(auc
 for (m in c("auc", "hit10", "mrr")) {
   pt[[paste0("d_", m, "_M4_M2")]] <- pt[[paste0(m, "_M4")]] - pt[[paste0(m, "_M2")]]
   pt[[paste0("d_", m, "_M4_M3")]] <- pt[[paste0(m, "_M4")]] - pt[[paste0(m, "_M3")]]
+  pt[[paste0("d_", m, "_M4_M1")]] <- pt[[paste0(m, "_M4")]] - pt[[paste0(m, "_M1")]]
+  pt[[paste0("d_", m, "_M3_M1")]] <- pt[[paste0(m, "_M3")]] - pt[[paste0(m, "_M1")]]
+  pt[[paste0("d_", m, "_M2_M1")]] <- pt[[paste0(m, "_M2")]] - pt[[paste0(m, "_M1")]]
 }
 cols <- setdiff(names(pt), c("idp", "k"))
 
@@ -180,13 +186,13 @@ out[, kind := fifelse(grepl("^d_", measure), "difference", "model")]
 out[, model := fifelse(kind == "model", sub("^[a-z0-9]+_", "", measure), sub("^d_[a-z0-9]+_", "", measure))]
 out[, measure := NULL]
 setcolorder(out, c("stratum", "kind", "metric", "model", "mean", "lo", "hi", "n_individuals", "n_points"))
-fwrite(out, file.path(OUT, "next_dx_results.csv"))
+fwrite(out, file.path(OUT, paste0("next_dx_results", TAG, ".csv")))
 
 print(out[stratum == "All" & metric == "auc"], digits = 4)
 
 lv <- c(AGE_LAB, "All")
 a <- out[kind == "model" & metric == "auc"]; a[, stratum := factor(stratum, lv)]
-d <- out[kind == "difference" & metric == "auc"]; d[, stratum := factor(stratum, lv)]
+d <- out[kind == "difference" & metric == "auc" & model %in% c("M4_M2", "M4_M3")]; d[, stratum := factor(stratum, lv)]
 d[, comparison := fifelse(model == "M4_M2", "age-specific vs pooled network", "age-specific vs pooled network x age baseline")]
 g1 <- ggplot(a, aes(stratum, mean, colour = model, group = model)) +
   geom_pointrange(aes(ymin = lo, ymax = hi), position = position_dodge(0.5), size = 0.25) +
@@ -194,6 +200,6 @@ g1 <- ggplot(a, aes(stratum, mean, colour = model, group = model)) +
 g2 <- ggplot(d, aes(stratum, mean, colour = comparison)) + geom_hline(yintercept = 0, linetype = 2) +
   geom_pointrange(aes(ymin = lo, ymax = hi), position = position_dodge(0.5), size = 0.25) +
   labs(x = "Age stratum of the index diagnosis", y = "Difference in AUC") + theme_bw(9)
-ggsave(file.path(OUT, "next_dx_auc_models.png"), g1, width = 7, height = 3.5, dpi = 200)
-ggsave(file.path(OUT, "next_dx_auc_differences.png"), g2, width = 7, height = 3.5, dpi = 200)
-cat("written:", file.path(OUT, "next_dx_results.csv"), "\n")
+ggsave(file.path(OUT, paste0("next_dx_auc_models", TAG, ".png")), g1, width = 7, height = 3.5, dpi = 200)
+ggsave(file.path(OUT, paste0("next_dx_auc_differences", TAG, ".png")), g2, width = 7, height = 3.5, dpi = 200)
+cat("written:", file.path(OUT, paste0("next_dx_results", TAG, ".csv")), "\n")
