@@ -17,6 +17,13 @@ D1   <- fread(get("--data1", "Supplementary_Data_1_category_position_robustness.
 CONF <- fread(get("--conf", "age_range_comorbidities/v2_persist_vs_confounders_by_category.csv"))
 WIN  <- fread(get("--windows", "sex_similarity_by_window.csv"))
 X_REF <- -0.047; Y_REF <- 25.2   # reference of the pooled network (Supplementary Text S4)
+# Perinatal (8 pairs in the non-stratified network) is left out of the category-level summaries,
+# as in the non-stratified analysis (18 categories). Use --keep-perinatal to include it.
+if (!"--keep-perinatal" %in% args) {
+  D1   <- D1[`ICD-10 category` != "Perinatal"]
+  CONF_ALL <- copy(CONF)
+  CONF <- CONF[catA != "Perinatal"]
+} else CONF_ALL <- copy(CONF)
 
 # a ---------------------------------------------------------------------------------------------
 setnames(D1, c("Age stratum", "Median slope", "% persistent"), c("age_band", "slope", "pct"))
@@ -31,7 +38,9 @@ pa <- ggplot(pos, aes(slope, pct)) +
   geom_point(aes(colour = as.integer(age)), size = 2.6) +
   geom_text_repel(aes(label = age), size = 2.8, min.segment.length = 0, segment.colour = "grey70") +
   scale_colour_gradient(low = "#9ECAE1", high = "#08306B", guide = "none") +
-  labs(x = "Attenuation: median slope of relative risk across windows", y = "Persistence: % of pairs with persistent risk",
+  scale_y_continuous(expand = expansion(mult = c(0.10, 0.05))) +
+  scale_x_continuous(expand = expansion(mult = c(0.08, 0.03))) +
+  labs(x = "Attenuation: median slope of relative risk across windows", y = "Persistent conditional risk: % of pairs",
        title = "Median position of the categories by age group") +
   theme(plot.title = element_text(size = 9, face = "plain"))
 
@@ -42,13 +51,16 @@ cb[, measure := factor(variable, c("median_exposed_n", "median_incidence_proxy")
 cb[, lx := log10(value)]
 rr <- cb[, .(r = cor(lx, pct_persist)), by = measure]
 cat("Correlation of persistence with log10 of each quantity:\n"); print(rr)
+chk <- melt(CONF_ALL, id.vars = c("catA", "pct_persist"), measure.vars = c("median_exposed_n", "median_incidence_proxy"))
+cat("Same correlations with all categories in the file (n =", nrow(CONF_ALL), "):\n")
+print(chk[, .(r = cor(log10(value), pct_persist)), by = variable])
 rr[, lab := sprintf("r = %.2f", r)]
 pb <- ggplot(cb, aes(lx, pct_persist)) +
   geom_smooth(method = "lm", se = FALSE, colour = "grey50", linewidth = 0.5) +
   geom_point(colour = POP_COL[["Combined"]], size = 1.8) +
   geom_text(data = rr, aes(label = lab), x = -Inf, y = Inf, hjust = -0.2, vjust = 1.6, size = 3, inherit.aes = FALSE) +
   facet_wrap(~measure, scales = "free_x") +
-  labs(x = "log10 of the median", y = "Persistence: % of pairs", title = "Pooled network, one point per ICD-10 category") +
+  labs(x = "log10 of the median", y = "Persistent conditional risk: % of pairs", title = "Pooled network, one point per ICD-10 category") +
   theme(plot.title = element_text(size = 9, face = "plain"))
 
 # c ---------------------------------------------------------------------------------------------
